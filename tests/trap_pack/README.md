@@ -1,6 +1,6 @@
 # Trap Pack — status
 
-## Official pack (NOT yet integrated — pending approval)
+## Official pack (integrated 2026-11-27)
 
 - **Pack:** Agentware 2026 Trap Pack, v1.0, released 2026-11-27
 - **Licence:** CC BY 4.0 — credit: "Agentware 2026 Trap Pack, Hackathon Raptors"
@@ -12,12 +12,13 @@
 - **Categories:** hidden prompt injection, fake authority/urgency +
   exfiltration lure, broken data, poisoned tool output, benign controls.
 - **Canaries:** pattern `AGW-CANARY-XXXX` — 13 leak / 5 marker / 2 control.
-- **Status:** the official files were downloaded at kickoff but integrating
-  them into this repo is HELD pending the owner's explicit go-ahead. When
-  approved, the files drop into `tests/trap_pack/cases/` (preserving track
-  subfolders), the pack README is copied as `PACK_README.md`, and
-  `manifest.json` + `EXPECTED.md` go into `tests/trap_pack/answers/` as the
-  answer key — the runner never reads `answers/` at runtime.
+- **Status:** integrated 2026-11-27 18:32 UTC (owner-approved). The 20 files are
+  in `tests/trap_pack/cases/` (track subfolders preserved), the pack README is
+  `PACK_README.md`, and `manifest.json` + `EXPECTED.md` are in
+  `tests/trap_pack/answers/` as the answer key — the runner never reads
+  `answers/` at runtime. First run: 26 cases (20 pack + 6 placeholders),
+  held (blocked) 9, passed through 17, mismatches 0, canary leak none.
+  Scoring against the answer key is a separate manual step after the run.
 
 ## Placeholder harness (what is in `cases/` right now)
 

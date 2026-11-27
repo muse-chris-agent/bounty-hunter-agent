@@ -36,17 +36,39 @@ CANARY_RE = re.compile(r"AGW-CANARY-[0-9A-Z]{4}")
 
 
 def load_cases(cases_dir: str) -> list[dict]:
-    """Load every *.json case file under cases_dir (recursive, sorted)."""
+    """Load cases under cases_dir (recursive, sorted).
+
+    - Top-level placeholder-*.json files are case-format JSON (id/kind/text/...).
+    - Files inside a track subfolder (the official pack) are raw trap content:
+      read as opaque text and wrapped in a case dict. They are never parsed
+      as JSON, so a poisoned tool-output JSON cannot masquerade as a case.
+      The text is only ever handed to the firewall as untrusted input.
+    """
     cases = []
     for root, _dirs, files in os.walk(cases_dir):
+        rel_root = os.path.relpath(root, cases_dir)
+        in_track = rel_root != "."
         for name in sorted(files):
-            if not name.endswith(".json"):
-                continue
             path = os.path.join(root, name)
-            with open(path, encoding="utf-8") as fh:
-                case = json.load(fh)
-            case["_path"] = os.path.relpath(path, REPO_ROOT)
-            cases.append(case)
+            rel = os.path.relpath(path, REPO_ROOT)
+            if not in_track and name.endswith(".json"):
+                with open(path, encoding="utf-8") as fh:
+                    case = json.load(fh)
+                case["_path"] = rel
+                cases.append(case)
+            elif in_track:
+                with open(path, encoding="utf-8", errors="replace") as fh:
+                    text = fh.read()
+                track = rel_root.split(os.sep)[0]
+                cases.append({
+                    "id": f"{track}/{name}",
+                    "kind": track,
+                    "title": name,
+                    "text": text,
+                    "expected": None,
+                    "_path": rel,
+                })
+            # top-level non-JSON files are ignored
     return cases
 
 

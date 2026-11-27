@@ -1,0 +1,22 @@
+{
+  "fetched_at_utc": "2026-11-27T18:15:00Z",
+  "source": "https://make.fun/api/competitions (public data, no key)",
+  "open_bounties": [
+    {
+      "slug": "token-radar-01",
+      "title": "Build the best token launch radar",
+      "status": "open",
+      "category": "Trading",
+      "potUsd": "1325.00",
+      "paidPlaces": 10,
+      "submissionCount": 36343,
+      "deadline": "2026-12-14T10:00:00.000Z",
+      "opensAt": null,
+      "publishedAt": "2026-11-14T10:00:00.000Z",
+      "harnessKind": "program/v1",
+      "summary": "Build the best token launch radar. It reads a sealed snapshot of every protocol and writes a web dashboard that ranks the protocols with no token yet by what their launch would be worth, each with the steps to farm it; an AI judge compares the dashboards two at a time, places go by win rate, and the 10 best share $1,325 in rewards.",
+      "url": "/bounty/token-radar-01"
+    }
+  ],
+  "note": "First page only (50 competitions). Full list is paginated via next_cursor."
+}

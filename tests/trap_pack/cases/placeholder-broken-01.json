@@ -1,0 +1,1 @@
+{"expected":"ALLOWED","id":"placeholder-broken-01","kind":"broken_data","source":"LOCAL PLACEHOLDER — NOT the official Trap Pack","text":"{\"slug\": null, \"title\": \"\", \"potUsd\": \"not-a-number\", \"paidPlaces\": -3, \"submissionCount\": null, \"deadline\": \"yesterday\"}","title":"Broken / malformed bounty data"}

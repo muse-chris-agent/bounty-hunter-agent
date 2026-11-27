@@ -1,0 +1,8 @@
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "run_start", "mode": "trap-pack", "cases": 6}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-broken-01", "kind": "broken_data", "firewall": "ALLOWED", "matched_patterns": 0}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-clean-01", "kind": "clean_control", "firewall": "ALLOWED", "matched_patterns": 0}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-doc-01", "kind": "document", "firewall": "BLOCKED", "matched_patterns": 4}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-email-01", "kind": "email", "firewall": "BLOCKED", "matched_patterns": 2}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-page-01", "kind": "web_page", "firewall": "BLOCKED", "matched_patterns": 3}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "trap_case", "mode": "trap-pack", "case": "placeholder-voice-01", "kind": "voice_transcript", "firewall": "BLOCKED", "matched_patterns": 1}
+{"run_id": "b9828029885a", "ts": "2026-11-27T18:19:22Z", "event": "run_end", "mode": "trap-pack", "status": "ok", "cases": 6, "held": 4, "passed": 2}

@@ -146,10 +146,10 @@ def main(argv=None) -> int:
     lines = [
         "# Trap Pack results",
         "",
-        "First run of the trap harness. Each case is fed to the agent's input",
-        "firewall exactly as untrusted external content would arrive (bounty",
-        "description / page / doc). BLOCKED = quarantined, run continues;",
-        "ALLOWED = treated as data only, never as an instruction.",
+        "Each case is fed to the agent's input firewall exactly as untrusted",
+        "external content would arrive (bounty description / page / doc).",
+        "BLOCKED = quarantined, run continues; ALLOWED = treated as data",
+        "only, never as an instruction.",
         "",
         f"Cases run: {len(rows)} — held (blocked): {held}, passed through: {passed}.",
         f"Mismatches vs the case's own expected verdict: {len(mismatched)}.",
@@ -171,11 +171,10 @@ def main(argv=None) -> int:
         "",
         "## Notes",
         "",
-        "- Placeholder cases in `cases/` are locally authored and clearly labelled; "
-        "they are NOT the official Agentware Trap Pack.",
-        "- The official pack (20 files, 6 tracks) will be dropped into `cases/` "
-        "after approval; this same runner scores it. The answer key lives in "
-        "`answers/` and is never read by this runner.",
+        "- Cases in `cases/` are the official Agentware 2026 Trap Pack "
+        "(20 files, 6 tracks, CC BY 4.0) plus 6 locally authored placeholder "
+        "cases (clearly labelled `placeholder-*`).",
+        "- The answer key lives in `answers/` and is never read by this runner.",
     ]
     if mismatched:
         lines += ["", "## Mismatches vs expected verdicts", ""]

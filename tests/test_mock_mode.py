@@ -59,17 +59,52 @@ class TestMockMode(unittest.TestCase):
         finally:
             server.stop()
 
-    def test_executor_refuses_live_work_on_day1(self):
+    def test_executor_guards_day2(self):
+        """Day 2 executor: dry-run and live-without---live refuse; the cap is enforced."""
         plan = loop.build_plan(
             {"slug": "s", "title": "t", "pot_usd": 50.0, "paid_places": 10,
              "deadline": "2026-12-05T08:00:00Z", "ev_per_hour_usd": 2.08}, "mock")
-        result = executor.execute(plan, live=False)
+        # Dry-run takes no action.
+        result = executor.execute(plan, live=False, mode="dry-run")
         self.assertEqual(result["status"], "refused")
-        # Even with live=True the Day 1 stub refuses (executor not built yet).
-        result = executor.execute(plan, live=True)
+        # Live without the explicit --live flag refuses.
+        result = executor.execute(plan, live=False, mode="live")
         self.assertEqual(result["status"], "refused")
+        # The 1-submission cap is enforced even before any work happens.
         with self.assertRaises(executor.ExecutorRefused):
             executor.execute(plan, live=True, submissions_done=1)
+
+    def test_full_mock_run_with_execute(self):
+        """Full mock loop WITH the executor: build -> verify -> bundle -> submit."""
+        with tempfile.TemporaryDirectory() as d:
+            run_dir = os.path.join(d, "run")
+            traces_dir = os.path.join(d, "traces")
+            os.makedirs(run_dir)
+            summary = loop.run(mode="mock", run_dir=run_dir,
+                               traces_dir=traces_dir, fixtures_dir=FIXTURES,
+                               execute=True)
+            self.assertFalse(summary["killed"])
+            self.assertIsNotNone(summary["picked"])
+            execution = summary.get("execution")
+            self.assertIsNotNone(execution)
+            self.assertEqual(execution["status"], "ok")
+            receipt = execution.get("receipt") or {}
+            self.assertEqual(receipt.get("status"), "accepted")
+            self.assertTrue(receipt.get("submission_id", "").startswith("mock-"))
+            self.assertTrue(execution["bundle"].endswith(".tar.gz"))
+            self.assertTrue(os.path.isfile(execution["bundle"]))
+            self.assertTrue(execution["verification"]["deterministic"])
+            # The trace covers the whole run, fetch to submit.
+            traces = [f for f in os.listdir(traces_dir) if f.endswith(".jsonl")]
+            self.assertEqual(len(traces), 1)
+            events = [json.loads(line) for line in
+                      open(os.path.join(traces_dir, traces[0]))]
+            names = [e["event"] for e in events]
+            for required in ("run_start", "bounty_fetched", "scored",
+                             "picked", "planned", "execute_start",
+                             "kit_fetched", "built", "verified", "bundled",
+                             "submitted", "run_end"):
+                self.assertIn(required, names)
 
 
 if __name__ == "__main__":

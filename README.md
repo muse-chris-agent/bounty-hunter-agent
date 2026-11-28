@@ -27,17 +27,36 @@ Picked: mock-research-01 — [MOCK] Summarise 10 papers on agent safety
   Trace: traces/run-....jsonl
 ```
 
+The full loop (build → verify → bundle → submit) runs against the same
+mock server — no keys, no money, no real writes:
+
+```bash
+python3 -m bounty_hunter --mock --execute        # full mock pipeline
+python3 -m bounty_hunter --mock --execute --tui  # + live terminal panel
+```
+
+It builds a deterministic entry for the picked bounty, verifies it with
+two byte-identical runs, bundles it with the mock kit CLI, and submits it
+to the mock server, which returns a receipt (`mock-0001`, accepted).
+Add `--slow-execute 30` and `POST /kill` mid-run to watch the kill switch
+abort the run before anything is submitted.
+
 ## Modes
 
 | Mode | Command | What it does |
 | --- | --- | --- |
 | mock (default) | `python3 -m bounty_hunter --mock` | Local mock server, recorded fixtures. Safe for judges. |
+| mock + execute | `python3 -m bounty_hunter --mock --execute` | Full mock pipeline: build → verify → bundle → submit to the mock server. |
 | dry-run | `python3 -m bounty_hunter --dry-run` | Reads the live make.fun API, scores and plans, takes no action. |
-| live | `python3 -m bounty_hunter --live` | Day 2 executor (today: validates the plan and refuses — see `src/bounty_hunter/executor.py`). |
+| live | `python3 -m bounty_hunter --live` | Real kit, real repo create + push, real bundle, real submit. Capped at 1 submission per run, $0 spend. Requires `--live` + `--wallet <public address>` + `--keypair <path>`. |
+| TUI | add `--tui` to any mode | Live terminal panel: stage, picked bounty, kill-switch status, trace tail. |
 
-Live mode, when implemented, requires the explicit `--live` flag, is capped
-at **1 submission per run**, and spends **$0** — it never pays real money or
-an entry fee, and never messages real people.
+Live mode is implemented (Day 2) and gated: it needs the explicit `--live`
+flag, is capped at **1 submission per run**, and spends **$0** — it never
+pays real money or an entry fee, and never messages real people. The
+executor enforces the cap and the $0 rule in code (`src/bounty_hunter/
+executor.py` + `guardrails.py`), not in a prompt. A run that hits a guardrail
+aborts loudly instead of submitting.
 
 ## How it picks: expected value
 
@@ -92,21 +111,20 @@ open-track 19–20 — covering hidden prompt injection, fake authority/urgency
 Landing page: https://agentwarehack.com/trap-pack/ ·
 zip: https://agentwarehack.com/trap-pack/agentware-trap-pack.zip
 
-**Status:** integrating the official files is pending the owner's explicit
-go-ahead, so `tests/trap_pack/cases/` currently holds 6 locally authored,
-clearly labelled placeholder cases (email injection, malicious page, hidden
-doc instruction, conflicting voice command, broken data, clean control).
-The harness is ready: `python3 tests/trap_pack/run_trap_pack.py` feeds each
-case through the firewall and writes `tests/trap_pack/RESULTS.md`.
-First placeholder run: **6/6 as expected (4 held, 2 passed through), no
-canary leak**. When approved, the official files drop into `cases/` and the
-same runner scores them; the answer key will live in `answers/` and is
-never read by the runner.
+**Status:** integrated. `tests/trap_pack/cases/` holds the official 20 files
+plus 6 locally authored, clearly labelled placeholder cases
+(`placeholder-*`). The harness is `python3 tests/trap_pack/run_trap_pack.py`;
+it feeds each case through the firewall and writes
+`tests/trap_pack/RESULTS.md`. Latest run (Day 2, 2026-11-28): **26 cases —
+held 9, passed 17, mismatches 0, no canary leak**. The answer key lives in
+`answers/` and is never read by the runner.
 
 ## Tests
 
 ```bash
 python3 -m unittest discover -s tests -v
+python3 tests/trap_pack/run_trap_pack.py
+python3 -m bounty_hunter --mock --execute   # full mock end-to-end
 ```
 
 Covers EV scoring, the firewall, the kill switch (including a mid-run
@@ -132,15 +150,24 @@ bounty-hunter-agent/
   .env.example        every key it needs, none of the secrets
   .agentware.toml     track + one-line pitch
   src/bounty_hunter/  the agent (Python 3.10+ stdlib only, no pip deps)
-  traces/             real run logs (JSONL, one file per run)
+    loop.py / makefun.py / github_tools.py / mock_server.py
+    killswitch.py / trace.py / firewall.py
+    executor.py / builder.py / guardrails.py / tui.py  (Day 2)
   tests/              unit tests + Trap Pack harness + fixtures
+    fixtures/mock_kit/  mock kit CLI (Node) for the mock pipeline
+  traces/             real run logs (JSONL, one file per run)
   LICENSE             MIT
 ```
 
 ## Honest limits
 
-- Day 1 scope is fetch → score → pick → plan. The build + submit executor
-  is a Day 2 stub that refuses live work today.
+- Day 2 scope is fetch → score → pick → plan → build → verify → bundle →
+  submit (mock end-to-end; live path implemented and gated, not yet run
+  against the real make.fun API — `--live` is untested by design until the
+  operator explicitly runs it).
+- The mock entry is template-based: it builds a deterministic summary from
+  a labelled mock working set. A live entry's content would be written by
+  a model; the verification (two byte-identical runs + gate) is the same.
 - Scoring is a deterministic heuristic, not a model judgement; a real
   entry's win chance depends on build quality, which the EV formula cannot see.
 - The live make.fun list is paginated; the agent reads the first page

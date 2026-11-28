@@ -75,11 +75,97 @@ def all_mock_bounties(fixtures_dir: str) -> list[dict]:
     return bounties + MOCK_BOUNTIES
 
 
-def make_handler(bounties: list[dict]):
+def make_handler(bounties: list[dict], store: dict):
+    """HTTP handler. `store` holds state the executor can inspect
+    (submissions received) — it lives on the MockServer, not the handler."""
+    by_slug = {b["slug"]: b for b in bounties}
+
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):  # noqa: N802 - stdlib naming
-            if self.path.startswith("/api/competitions"):
+            if self.path.startswith("/api/competitions/") and self.path.endswith("/kit"):
+                slug = self.path.split("/")[3]
+                bounty = by_slug.get(slug)
+                if bounty is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                # Kit manifest for a mock bounty: the gate the builder must meet.
+                manifest = {
+                    "format": "agent-fun/kit/v1",
+                    "slug": slug,
+                    "entry_fee": 0,
+                    "gate": {
+                        "output_filename": "entry.txt",
+                        "encoding": "utf-8",
+                        "min_chars": 1,
+                        "max_chars": 20000,
+                        "max_bytes": 65536,
+                        "must_contain": [slug, bounty.get("title", "")],
+                        "deterministic": True,
+                    },
+                }
+                body = json.dumps(manifest).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path.startswith("/api/competitions/"):
+                # Single competition: /api/competitions/<slug>
+                slug = self.path.split("/")[3].split("?")[0]
+                bounty = by_slug.get(slug)
+                if bounty is None:
+                    self.send_response(404)
+                    self.end_headers()
+                    return
+                body = json.dumps(bounty).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path.startswith("/api/competitions"):
                 body = json.dumps({"items": bounties, "next_cursor": None}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            else:
+                self.send_response(404)
+                self.end_headers()
+
+        def do_POST(self):  # noqa: N802 - stdlib naming
+            if self.path == "/api/submissions":
+                length = int(self.headers.get("Content-Length") or 0)
+                try:
+                    payload = json.loads(self.rfile.read(length) or b"{}")
+                except json.JSONDecodeError:
+                    self.send_response(400)
+                    self.end_headers()
+                    return
+                missing = [k for k in ("slug", "repo_url", "commit_sha",
+                                       "title", "bundle")
+                           if not payload.get(k)]
+                if missing:
+                    body = json.dumps({"error": "missing fields",
+                                       "missing": missing}).encode()
+                    self.send_response(422)
+                    self.send_header("Content-Type", "application/json")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                receipt = {
+                    "submission_id": f"mock-{len(store['submissions']) + 1:04d}",
+                    "status": "accepted",
+                    "slug": payload["slug"],
+                    "checks": ["repo_public", "commit_present",
+                               "bundle_tar_gz", "title_present"],
+                    "received_at": payload.get("commit_sha", "")[:12],
+                }
+                store["submissions"].append({**payload, **receipt})
+                body = json.dumps(receipt).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -98,12 +184,18 @@ def make_handler(bounties: list[dict]):
 class MockServer:
     def __init__(self, fixtures_dir: str, port: int = 0):
         self.bounties = all_mock_bounties(fixtures_dir)
+        self.store = {"submissions": []}
         self.server = ThreadingHTTPServer(("127.0.0.1", port),
-                                          make_handler(self.bounties))
+                                          make_handler(self.bounties, self.store))
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever,
                                        kwargs={"poll_interval": 0.1},
                                        daemon=True)
+
+    @property
+    def submissions(self) -> list[dict]:
+        """Submissions the mock server has accepted (executor verification)."""
+        return self.store["submissions"]
 
     @property
     def base_url(self) -> str:

@@ -25,7 +25,8 @@ import math
 import os
 import time
 
-from . import firewall, makefun
+from . import executor, firewall, makefun
+from .guardrails import GuardrailViolation
 from .killswitch import KilledError, KillSwitch
 from .trace import Trace
 
@@ -152,12 +153,21 @@ def fetch_bounties(base_url: str | None, kill: KillSwitch,
 
 def run(mode: str = "mock", run_dir: str = ".", traces_dir: str = "traces",
         fixtures_dir: str = "tests/fixtures",
-        slow_step_seconds: float = 0.0) -> dict:
+        slow_step_seconds: float = 0.0, execute: bool = False,
+        tui=None, owner_wallet: str | None = None,
+        keypair_path: str | None = None,
+        slow_execute_seconds: float = 0.0) -> dict:
     """Run one full loop. Returns a summary dict. Raises KilledError on kill.
 
     Modes: mock (default, local fixture server, no keys, no network),
-    dry-run (live make.fun reads, no writes), live (Day 2 executor; today
-    refuses to do live work without --live and the executor stub).
+    dry-run (live make.fun reads, no writes), live (real execution;
+    requires --live and the executor's safeguards).
+
+    execute=True runs the executor after planning: in mock mode the full
+    mock pipeline (build -> verify -> bundle -> submit to the mock
+    server); in live mode the real pipeline (repo create, real bundle,
+    real submit, capped at 1 submission, $0 spend). In dry-run mode
+    execute is ignored (no action is taken).
     """
     os.makedirs(run_dir, exist_ok=True)
     trace = Trace(traces_dir, mode)
@@ -165,8 +175,23 @@ def run(mode: str = "mock", run_dir: str = ".", traces_dir: str = "traces",
     kill.install_signal_handlers()
     summary: dict = {"run_id": trace.run_id, "mode": mode, "killed": False}
     mock_server = None
+    # TUI context: shared with the executor so the panel follows the run
+    # from fetch to submit.
+    tui_ctx: dict = {"mode": mode, "run_id": trace.run_id,
+                     "kill_port": kill.http_port, "killed": False,
+                     "picked": None}
+
+    def stage(name: str) -> None:
+        tui_ctx["killed"] = kill.killed()
+        if tui is not None:
+            tui.render(name, tui_ctx)
+
     try:
         trace.event("run_start", mode=mode)
+        if tui is not None:
+            tui.set_trace_path(trace.path)
+            tui.mode = mode
+            tui.run_id = trace.run_id
         if kill.http_port:
             trace.event("kill_switch_check", status="armed",
                         http_port=kill.http_port,
@@ -191,9 +216,11 @@ def run(mode: str = "mock", run_dir: str = ".", traces_dir: str = "traces",
                 kill.check()  # abort promptly, max ~0.1s latency
                 time.sleep(0.1)
 
+        stage("fetch")
         bounties = fetch_bounties(base_url, kill, trace, fixtures_dir)
         kill.check()
 
+        stage("score")
         scored = score_all(bounties)
         trace.event("scored", ev_table=[
             {"slug": b["slug"], "ev_per_hour_usd": b["ev_per_hour_usd"],
@@ -204,18 +231,43 @@ def run(mode: str = "mock", run_dir: str = ".", traces_dir: str = "traces",
         kill.check()
 
         if not scored:
+            stage("done")
             trace.event("run_end", status="no_bounties", picked=None)
             summary.update({"picked": None, "scored": [], "plan": None})
             return summary
 
         picked = scored[0]
+        tui_ctx["picked"] = picked
         trace.event("picked", slug=picked["slug"], title=picked["title"],
                     ev_per_hour_usd=picked["ev_per_hour_usd"])
+        stage("pick")
         kill.check()
 
         plan = build_plan(picked, mode)
         trace.event("planned", plan=plan)
-        trace.event("run_end", status="ok", picked=picked["slug"])
+
+        execution = None
+        if execute and mode in ("mock", "live"):
+            stage("build")
+            kit_dir = None
+            mock_base = None
+            if mode == "mock":
+                kit_dir = os.path.join(fixtures_dir, "mock_kit")
+                mock_base = base_url
+            execution = executor.execute(
+                plan, live=(mode == "live"), mode=mode,
+                work_dir=os.path.join(run_dir, "exec"),
+                kit_dir=kit_dir, mock_base_url=mock_base,
+                trace=trace, kill=kill, owner_wallet=owner_wallet,
+                keypair_path=keypair_path, tui=tui, tui_context=tui_ctx,
+                slow_step_seconds=slow_execute_seconds)
+            summary["execution"] = execution
+            stage("done")
+        else:
+            stage("done")
+
+        trace.event("run_end", status="ok", picked=picked["slug"],
+                    executed=bool(execution))
         summary.update({"picked": picked, "scored": scored, "plan": plan,
                         "trace_path": trace.path})
         return summary
@@ -223,6 +275,14 @@ def run(mode: str = "mock", run_dir: str = ".", traces_dir: str = "traces",
         trace.event("killed", reason=str(exc))
         summary.update({"killed": True, "reason": str(exc),
                         "trace_path": trace.path})
+        raise
+    except (executor.ExecutorRefused, GuardrailViolation) as exc:
+        # A failed execution is recorded in the trace, then re-raised
+        # loudly (the CLI prints it and exits non-zero) — never silently
+        # skipped.
+        trace.event("run_end", status="executor_failed",
+                    error=type(exc).__name__, message=str(exc)[:300])
+        summary.update({"trace_path": trace.path})
         raise
     finally:
         if mock_server is not None:

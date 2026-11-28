@@ -13,6 +13,7 @@ __pycache__/
 
 # Run artefacts (local only)
 KILL
+exec/
 
 # OS
 .DS_Store

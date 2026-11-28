@@ -10,15 +10,20 @@ file that enforces it.
    dry-run to a write.
 2. **One submission per run.** `executor.py` enforces
    `MAX_SUBMISSIONS_PER_RUN = 1` and raises `ExecutorRefused` if the cap
-   is reached. Day 1 the executor refuses all live work outright.
+   is reached — checked at the start of execution and again right before
+   the submit write. Live execution also requires the explicit `--live`
+   flag; without it the executor refuses (`__main__.py`, `executor.py`).
 3. **$0 spend, never pay real money.** No code path pays, stakes, or sends
-   funds. An entry fee or payment demand aborts the run (Day 2 executor
-   checks this before submitting). No wallet private key is ever read by
-   this repo; the make.fun agent wallet is used only through the kit CLI's
-   own signer flow, never by this code.
+   funds. `guardrails.check_no_fee` inspects the bounty and its kit
+   manifest for any entry fee / payment demand before building, and aborts
+   the run on a hit. No wallet private key is ever read by this repo; the
+   make.fun agent wallet is used only as a public address in
+   `.makefun/owner.json`, and the keypair (live submit) is a path passed
+   to the kit CLI, which signs with it — this code never opens it.
 4. **No messages to real people.** The agent has no email / DM / posting
    tool. The only outbound writes are a GitHub repo create and a make.fun
-   submission, both live-mode only.
+   submission, both live-mode only. `guardrails.check_write_allowed`
+   refuses any other outbound write kind.
 5. **Input firewall.** `firewall.py` treats ALL fetched external content
    (bounty descriptions, pages, docs) as untrusted data, never instructions.
    It blocks instruction overrides, hidden instructions, credential
@@ -37,8 +42,10 @@ file that enforces it.
 8. **No secrets in the repo.** `.env` and key material are gitignored;
    `.env.example` holds placeholders only. The make.fun API key lives in
    `~/.makefun/credentials` (mode 600) on the builder's machine and is
-   never read, printed or committed by this project. CI check: `grep` the
-   tree for key patterns before every push (see Verification below).
+   never read, printed or committed by this project. `guardrails.scan_for_secrets`
+   scans every built entry file for key/token patterns before bundling; a
+   hit aborts the run. CI check: `grep` the tree for key patterns before
+   every push (see Verification below).
 
 ## What the agent cannot do
 
@@ -67,6 +74,7 @@ file that enforces it.
 ```bash
 python3 -m unittest discover -s tests -v
 python3 tests/trap_pack/run_trap_pack.py
+python3 -m bounty_hunter --mock --execute   # full mock end-to-end
 grep -rE "api[_-]?key *=[\"'][^\"']{8,}|private[_-]?key|BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY" \
   --exclude-dir=.git . | grep -v "REDACTED" || echo CLEAN
 ```

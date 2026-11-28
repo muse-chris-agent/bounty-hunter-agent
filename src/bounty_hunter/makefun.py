@@ -119,30 +119,128 @@ def find_kit_cli(kit_dir: str) -> str | None:
     return candidate if os.path.isfile(candidate) else None
 
 
-def bundle_command(kit_dir: str, repo_path: str, out_path: str) -> list[str]:
+def bundle_command(kit_dir: str, repo_path: str, out_path: str,
+                   extra_args: list[str] | None = None) -> list[str]:
     """Build the exact kit bundle command (never executed here in dry-run).
 
     The kit CLI is Node: ``node <kit>/cli/makefun.mjs bundle --repo <path>
     --out <bundle.tar.gz>``. ``--out`` must end in ``.tar.gz``.
+    ``extra_args`` carries kit-specific flags (e.g. the mock kit's
+    ``--trace <path>``; in live mode the transcript/session flags).
     """
     cli = find_kit_cli(kit_dir)
     if cli is None:
         raise MakeFunError(f"no kit CLI found under {kit_dir} (expected cli/makefun.mjs)")
     if not out_path.endswith(".tar.gz"):
         raise MakeFunError("--out must end in .tar.gz")
-    return ["node", cli, "bundle", "--repo", repo_path, "--out", out_path]
+    cmd = ["node", cli, "bundle", "--repo", repo_path, "--out", out_path]
+    if extra_args:
+        cmd += list(extra_args)
+    return cmd
 
 
 def bundle_entry(kit_dir: str, repo_path: str, out_path: str,
-                 dry_run: bool = True) -> dict:
+                 dry_run: bool = True,
+                 extra_args: list[str] | None = None) -> dict:
     """Bundle an entry through the kit CLI.
 
     Dry-run (default): only return the command that WOULD run.
     Live: actually run it (Day 2 executor only, requires --live).
     """
-    cmd = bundle_command(kit_dir, repo_path, out_path)
+    cmd = bundle_command(kit_dir, repo_path, out_path, extra_args=extra_args)
     if dry_run:
         return {"dry_run": True, "command": cmd, "would_run": " ".join(cmd)}
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
     return {"dry_run": False, "command": cmd, "returncode": proc.returncode,
             "stdout": proc.stdout[-4000:], "stderr": proc.stderr[-4000:]}
+
+
+# ---------------------------------------------------------------------------
+# Submit wrapper
+# ---------------------------------------------------------------------------
+
+def submit_command(kit_dir: str, slug: str, repo_url: str, commit_sha: str,
+                   title: str, bundle_path: str,
+                   keypair_path: str | None = None) -> list[str]:
+    """Build the exact kit submit command (never executed here in dry-run).
+
+    Real CLI: ``node <kit>/cli/makefun.mjs submit --competition <slug>
+    --repo-url <url> --commit <sha> --title <name> --bundle <file>
+    --keypair <file>``. The keypair is a PATH only — this code never reads
+    a private key; the CLI signs with it. In mock mode the mock kit CLI
+    accepts the same flags and ignores --keypair.
+    """
+    cli = find_kit_cli(kit_dir)
+    if cli is None:
+        raise MakeFunError(f"no kit CLI found under {kit_dir} (expected cli/makefun.mjs)")
+    if not bundle_path.endswith(".tar.gz"):
+        raise MakeFunError("bundle must end in .tar.gz")
+    if not commit_sha:
+        raise MakeFunError("commit SHA is required to submit")
+    cmd = ["node", cli, "submit", "--competition", slug,
+           "--repo-url", repo_url, "--commit", commit_sha,
+           "--title", title, "--bundle", bundle_path]
+    if keypair_path:
+        cmd += ["--keypair", keypair_path]
+    return cmd
+
+
+def submit_entry(kit_dir: str, slug: str, repo_url: str, commit_sha: str,
+                 title: str, bundle_path: str, keypair_path: str | None = None,
+                 dry_run: bool = True, env: dict | None = None) -> dict:
+    """Submit an entry through the kit CLI.
+
+    Dry-run (default): only return the command that WOULD run.
+    Live: actually run it (Day 2 executor only, requires --live and the
+    1-submission cap). Returns the CLI result; the caller parses the
+    receipt (JSON on stdout in mock mode) and verifies status == accepted.
+    """
+    cmd = submit_command(kit_dir, slug, repo_url, commit_sha, title,
+                         bundle_path, keypair_path=keypair_path)
+    if dry_run:
+        return {"dry_run": True, "command": cmd, "would_run": " ".join(cmd)}
+    run_env = dict(os.environ)
+    if env:
+        run_env.update(env)
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=600,
+                          env=run_env)
+    return {"dry_run": False, "command": cmd, "returncode": proc.returncode,
+            "stdout": proc.stdout[-4000:], "stderr": proc.stderr[-4000:]}
+
+
+def download_kit(slug: str, dest_dir: str) -> str:
+    """Download + extract a competition kit (live mode only).
+
+    The kit manifest names the kit tarball under one of the usual keys
+    (kit_url / download_url / tarball / kit_tarball). If the manifest
+    carries no download URL, this raises MakeFunError — the live path
+    cannot proceed without a kit, and it must fail loudly, not guess.
+    Returns the extracted kit directory (contains cli/makefun.mjs).
+    """
+    import tarfile
+
+    manifest = get_kit_manifest(slug)
+    url = None
+    for key in ("kit_url", "download_url", "tarball", "kit_tarball", "kitUrl"):
+        if manifest.get(key):
+            url = manifest[key]
+            break
+    if not url:
+        raise MakeFunError(
+            f"kit manifest for {slug} carries no download URL "
+            f"(keys seen: {sorted(manifest.keys())})")
+    os.makedirs(dest_dir, exist_ok=True)
+    tarball = os.path.join(dest_dir, f"{slug}-kit.tar.gz")
+    proc = subprocess.run(["curl", "-fsSL", "--max-time", "120",
+                           "-o", tarball, url],
+                          capture_output=True, text=True, timeout=180)
+    if proc.returncode != 0:
+        raise MakeFunError(f"kit download failed (rc={proc.returncode}): "
+                           f"{proc.stderr.strip()[:200]}")
+    kit_dir = os.path.join(dest_dir, slug)
+    os.makedirs(kit_dir, exist_ok=True)
+    with tarfile.open(tarball, "r:gz") as tf:
+        tf.extractall(kit_dir)
+    if find_kit_cli(kit_dir) is None:
+        raise MakeFunError(f"downloaded kit for {slug} has no cli/makefun.mjs")
+    return kit_dir

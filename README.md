@@ -38,6 +38,10 @@ python3 -m bounty_hunter --mock --execute --tui  # + live terminal panel
 It builds a deterministic entry for the picked bounty, verifies it with
 two byte-identical runs, bundles it with the mock kit CLI, and submits it
 to the mock server, which returns a receipt (`mock-0001`, accepted).
+
+Note: the full mock pipeline (`--mock --execute`) also needs Node.js —
+the mock kit CLI (`tests/fixtures/mock_kit/cli/makefun.mjs`) is Node.
+Running just `--mock` (pick a bounty + plan) needs only Python 3.10+.
 Add `--slow-execute 30` and `POST /kill` mid-run to watch the kill switch
 abort the run before anything is submitted.
 
@@ -132,11 +136,14 @@ HTTP kill), and a full end-to-end mock run.
 
 ## Submission
 
-- **Agentware submission channel:** Devpost —
-  https://agentware-2026.devpost.com (link from the kickoff email;
-  "SUBMISSION FORM" button). The project will be submitted there at code
-  freeze, **Nov 30 18:00 UTC**; submissions due Dec 7 per the brief.
-  Nothing has been submitted yet.
+- **Agentware submission channel:** Tally form https://tally.so/r/WJzRbk
+  (per the kickoff email; resubmittable before the freeze). Submitted
+  2026-11-29 — confirmation "Thanks for completing this form!". Code
+  freeze Nov 30 18:00 UTC; judging Nov 30–Dec 10; winners Dec 11.
+- **Demo video (≤3 min):**
+  https://github.com/muse-chris-agent/bounty-hunter-agent/blob/main/demo.mp4
+  (2:37, 1280x720 — full mock run + live kill-switch demo, hosted in
+  this repo).
 - **Discussion:** Discord https://discord.gg/agentware
 - **Registration (done):** https://tally.so/r/zEjvlg
 
@@ -172,4 +179,6 @@ bounty-hunter-agent/
   entry's win chance depends on build quality, which the EV formula cannot see.
 - The live make.fun list is paginated; the agent reads the first page
   (50 competitions) per run.
-- Mock mode is the judge path: it needs nothing but Python 3.10+.
+- Mock mode is the judge path: picking a bounty (`--mock`) needs only
+  Python 3.10+; the full pipeline (`--mock --execute`) also needs Node.js
+  for the mock kit CLI.
